@@ -191,6 +191,16 @@
                         </div>
                     </form>
                 </div>
+                <div class="account-settings-section" id="passkey-section">
+                    <h3>通行密钥</h3>
+                    <p class="form-hint" id="passkey-hint">用指纹、面容或设备锁屏登录，无需输入密码。</p>
+                    <p class="form-message" id="passkey-message" role="status" aria-live="polite"></p>
+                    <ul class="passkey-list" id="passkey-list"></ul>
+                    <p class="form-hint" id="passkey-empty" hidden>还没有通行密钥</p>
+                    <div class="form-actions">
+                        <button type="button" class="btn btn-secondary" id="passkey-create" hidden>创建通行密钥</button>
+                    </div>
+                </div>
                 <div class="account-control-section">
                     <h3>账户控制</h3>
                     <div class="form-actions account-control-actions">

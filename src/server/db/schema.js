@@ -1,5 +1,6 @@
 const TABLES = [
   'sessions',
+  'passkeys',
   'search_engines',
   'nav_links',
   'user_settings',
@@ -42,6 +43,7 @@ function createSchema(db, schemaVersion) {
       id INTEGER PRIMARY KEY CHECK (id = 1),
       username TEXT NOT NULL UNIQUE,
       password_hash TEXT NOT NULL,
+      passkey_user_id TEXT,
       session_version INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -118,6 +120,25 @@ function createSchema(db, schemaVersion) {
     );
 
     CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires);
+
+    CREATE TABLE IF NOT EXISTS passkeys (
+      id TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      public_key TEXT NOT NULL,
+      counter INTEGER NOT NULL DEFAULT 0,
+      credential_device_type TEXT NOT NULL,
+      credential_backed_up INTEGER NOT NULL DEFAULT 0,
+      transports TEXT NOT NULL DEFAULT '[]',
+      aaguid TEXT NOT NULL,
+      name TEXT NOT NULL,
+      provider_icon TEXT,
+      created_at INTEGER NOT NULL,
+      last_used_at INTEGER,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_passkeys_user_created
+    ON passkeys(user_id, created_at, id);
   `);
 
   db.prepare(`
@@ -182,6 +203,13 @@ function migrateSessionVersion(db) {
   }
 }
 
+function migratePasskeys(db) {
+  if (!tableExists(db, 'users')) return;
+  if (!columnExists(db, 'users', 'passkey_user_id')) {
+    db.exec('ALTER TABLE users ADD COLUMN passkey_user_id TEXT');
+  }
+}
+
 function initializeSchema(db, schemaVersion) {
   db.exec('PRAGMA foreign_keys = ON');
   const existingVersion = getSchemaVersion(db);
@@ -193,6 +221,7 @@ function initializeSchema(db, schemaVersion) {
   migrateBookmarkDisplayDefault(db);
   migrateBookmarkGlass(db);
   migrateSessionVersion(db);
+  migratePasskeys(db);
 }
 
 module.exports = {
@@ -204,6 +233,7 @@ module.exports = {
   initializeSchema,
   migrateBookmarkDisplayDefault,
   migrateBookmarkGlass,
+  migratePasskeys,
   migrateSessionVersion,
   tableExists
 };

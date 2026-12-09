@@ -166,6 +166,9 @@ function loadConfig(env = process.env, options = {}) {
       httpsProxy: iconFetchHttpsProxy,
       noProxy: iconFetchNoProxy
     },
+    webauthnRpId: firstNonEmptyEnv(env.WEBAUTHN_RP_ID),
+    webauthnRpName: firstNonEmptyEnv(env.WEBAUTHN_RP_NAME) || '个人导航',
+    webauthnOrigin: firstNonEmptyEnv(env.WEBAUTHN_ORIGIN),
     userId: USER_ID,
     schemaVersion: SCHEMA_VERSION,
     defaultSearchEngines: DEFAULT_SEARCH_ENGINES,

@@ -1,3 +1,13 @@
+import {
+    PasskeyError,
+    abortConditionalPasskey,
+    authenticateWithPasskey,
+    canOfferPasskeyLogin,
+    startConditionalPasskeyLogin
+} from './js/passkeys.js';
+
+const PASSKEY_CONDITIONAL_CREATE_KEY = 'my-home-passkey-conditional-create';
+
 const loginForm = document.getElementById('login-form');
 const loginError = document.getElementById('login-error');
 const authTitle = document.getElementById('auth-title');
@@ -6,13 +16,21 @@ const authSubmit = document.getElementById('auth-submit');
 const passwordInput = document.getElementById('login-password');
 const confirmGroup = document.getElementById('register-confirm-group');
 const confirmInput = document.getElementById('register-password-confirm');
+const passkeyButton = document.getElementById('passkey-login');
+const passkeyDivider = document.getElementById('passkey-divider');
 let setupMode = false;
 let csrfToken = '';
 let csrfTokenPromise = null;
+let passkeyCompleted = false;
 
 const reason = new URLSearchParams(window.location.search).get('reason');
 if (reason && loginError) {
     loginError.textContent = reason;
+}
+
+function setPasskeyUiVisible(visible) {
+    if (passkeyButton) passkeyButton.hidden = !visible;
+    if (passkeyDivider) passkeyDivider.hidden = !visible;
 }
 
 async function getCsrfToken() {
@@ -87,8 +105,22 @@ async function loadSetupState() {
     if (confirmInput) confirmInput.required = true;
 }
 
+function beginConditionalPasskeyLogin() {
+    if (setupMode || passkeyCompleted || !canOfferPasskeyLogin()) return;
+    startConditionalPasskeyLogin({
+        onSuccess() {
+            passkeyCompleted = true;
+            window.location.replace('/');
+        },
+        onError(error) {
+            if (loginError && error?.message) loginError.textContent = error.message;
+        }
+    });
+}
+
 loginForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (passkeyCompleted) return;
 
     const submitBtn = loginForm.querySelector('button[type="submit"]');
     const username = document.getElementById('login-username').value.trim();
@@ -101,16 +133,47 @@ loginForm?.addEventListener('submit', async (event) => {
         return;
     }
 
+    abortConditionalPasskey();
     if (submitBtn) submitBtn.disabled = true;
+    if (passkeyButton) passkeyButton.disabled = true;
 
     try {
         await apiRequest(setupMode ? '/api/setup/register' : '/api/login', { username, password });
+        try {
+            sessionStorage.setItem(PASSKEY_CONDITIONAL_CREATE_KEY, '1');
+        } catch {
+            // Private browsing can reject storage; password login still continues.
+        }
         window.location.replace('/');
     } catch (error) {
         if (loginError) loginError.textContent = error.message;
+        beginConditionalPasskeyLogin();
     } finally {
         if (submitBtn) submitBtn.disabled = false;
+        if (passkeyButton) passkeyButton.disabled = false;
     }
 });
 
-loadSetupState();
+passkeyButton?.addEventListener('click', async () => {
+    if (passkeyCompleted || setupMode) return;
+    if (loginError) loginError.textContent = '';
+    passkeyButton.disabled = true;
+    try {
+        await authenticateWithPasskey();
+        passkeyCompleted = true;
+        window.location.replace('/');
+    } catch (error) {
+        if (error instanceof PasskeyError && error.code === 'cancel') {
+            beginConditionalPasskeyLogin();
+            return;
+        }
+        if (loginError) loginError.textContent = error.message || '通行密钥登录失败';
+        beginConditionalPasskeyLogin();
+    } finally {
+        if (!passkeyCompleted) passkeyButton.disabled = false;
+    }
+});
+
+await loadSetupState();
+setPasskeyUiVisible(!setupMode && canOfferPasskeyLogin());
+beginConditionalPasskeyLogin();

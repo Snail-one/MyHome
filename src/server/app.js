@@ -7,6 +7,7 @@ const session = require('express-session');
 const { createAuthMiddleware } = require('./middleware/auth');
 const { errorHandler, notFoundApi } = require('./middleware/errors');
 const { createAuthRouter } = require('./routes/auth');
+const { createPasskeyRouter } = require('./routes/passkeys');
 const { createBackgroundsRouter } = require('./routes/backgrounds');
 const { createIconsRouter } = require('./routes/icons');
 const { createLinksRouter } = require('./routes/links');
@@ -19,6 +20,7 @@ const { createIconEventHub } = require('./services/iconEventHub');
 const { createIconService } = require('./services/iconService');
 const { createLoginLimiter } = require('./services/loginLimiter');
 const { SQLiteSessionStore } = require('./services/sessionStore');
+const { createWebAuthnService } = require('./services/webauthn');
 
 const FORWARDED_HEADERS = [
   'forwarded',
@@ -281,6 +283,7 @@ function createApp(deps) {
     }
   });
 
+  const webauthn = deps.webauthn || createWebAuthnService();
   const apiDeps = {
     accountLimiter,
     auth,
@@ -289,7 +292,8 @@ function createApp(deps) {
     iconEventHub,
     limiter,
     sessionStore,
-    stores
+    stores,
+    webauthn
   };
 
   app.use('/api', (req, res, next) => {
@@ -309,6 +313,7 @@ function createApp(deps) {
   app.use('/api', express.json({ limit: '64kb' }));
 
   app.use('/api', createAuthRouter(apiDeps));
+  app.use('/api', createPasskeyRouter(apiDeps));
   app.use('/api', createSettingsRouter(apiDeps));
   app.use('/api', createSearchEnginesRouter(apiDeps));
   app.use('/api', createLinksRouter(apiDeps));

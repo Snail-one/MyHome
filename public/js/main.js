@@ -1428,12 +1428,29 @@ function bindLazyAdmin() {
     });
 }
 
+const PASSKEY_CONDITIONAL_CREATE_KEY = 'my-home-passkey-conditional-create';
+
+function offerConditionalPasskeyCreate() {
+    let pending = false;
+    try {
+        pending = sessionStorage.getItem(PASSKEY_CONDITIONAL_CREATE_KEY) === '1';
+        if (pending) sessionStorage.removeItem(PASSKEY_CONDITIONAL_CREATE_KEY);
+    } catch {
+        return;
+    }
+    if (!pending) return;
+    import('./passkeys.js')
+        .then((mod) => mod.createPasskeyAfterPasswordLogin())
+        .catch(() => {});
+}
+
 function init() {
     injectAnimationStyles();
     bindAuth();
     bindSearchEvents();
     bindLazyAdmin();
     restoreSession();
+    offerConditionalPasskeyCreate();
 }
 
 Object.assign(page, {

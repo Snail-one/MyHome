@@ -7,6 +7,7 @@
 ## 功能
 
 - 账号密码登录，使用服务端 httpOnly session 保持登录状态
+- 通行密钥登录。登录页可直接使用通行密钥；密码登录成功后，浏览器若支持会静默提议保存一把。已登录后可在账户弹窗里创建、重命名和删除通行密钥
 - 链接新增、编辑、删除和拖拽排序
 - 自定义搜索引擎，支持 `{query}` 搜索词模板
 - 布局列数和编辑模式持久化保存
@@ -60,7 +61,16 @@ ICON_SSE_MAX_CONNECTIONS_PER_SESSION=4
 #ICON_FETCH_PROXY=http://127.0.0.1:7890
 ```
 
-管理员账号不再写在 `.env` 里。首次访问服务时，登录页会引导创建管理员账号；后续可以在账户弹窗里修改账号和密码。
+管理员账号不再写在 `.env` 里。首次访问服务时，登录页会引导创建管理员账号；后续可以在账户弹窗里修改账号和密码，也可以在那里管理通行密钥。
+
+通行密钥只在安全上下文里可用：生产环境用 `https://`，本机开发用 `http://localhost`。用 IP 地址打开站点时，浏览器会拒绝通行密钥。服务默认把 RP ID 和 origin 取自浏览器正在访问的主机名。如果 Nginx 对外域名和 Node 进程看到的 Host 不一致，在 `.env` 里固定对外地址：
+
+```bash
+WEBAUTHN_RP_ID=home.example.com
+WEBAUTHN_ORIGIN=https://home.example.com
+```
+
+`WEBAUTHN_RP_ID` 只写域名，不带协议和端口。`WEBAUTHN_ORIGIN` 要和浏览器地址栏里的协议、主机、端口完全一致。
 
 `SESSION_SECRET` 可以不填；服务端会自动生成并保存到 SQLite 的 `schema_meta.session_secret`。如需使用外部密钥管理，可手动设置 `SESSION_SECRET`，启动时会同步写入数据库。旧版 `data/session-secret` 如果存在，会在首次启动时导入数据库。
 

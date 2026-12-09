@@ -23,7 +23,7 @@
             <div class="auth-fields">
                 <div class="auth-form-group">
                     <label for="login-username">账号</label>
-                    <input type="text" id="login-username" name="username" placeholder="账号" autocomplete="username" required autofocus>
+                    <input type="text" id="login-username" name="username" placeholder="账号" autocomplete="username webauthn" aria-describedby="auth-subtitle" required autofocus>
                 </div>
                 <div class="auth-form-group">
                     <label for="login-password">密码</label>
@@ -36,9 +36,11 @@
             </div>
             <p class="auth-error" id="login-error" role="alert" aria-live="polite"></p>
             <button type="submit" class="btn btn-primary auth-submit" id="auth-submit">登录</button>
+            <p class="auth-divider" id="passkey-divider" hidden>或</p>
+            <button type="button" class="auth-passkey" id="passkey-login" hidden>使用通行密钥登录</button>
         </form>
     </main>
 
-    <script src="__ASSET_LOGIN_JS__"></script>
+    <script type="module" src="__ASSET_LOGIN_JS__"></script>
 </body>
 </html>

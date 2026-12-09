@@ -1,14 +1,24 @@
+const crypto = require('crypto');
+
 const {
   normalizeDisplayMode,
   normalizeLinkSize,
   normalizeLinkType
 } = require('../services/validation');
 
+const PASSKEY_TRANSPORTS = new Set(['ble', 'cable', 'hybrid', 'internal', 'nfc', 'smart-card', 'usb']);
+
 function createUserStore(db, config) {
   const statements = {
     findAdmin: db.prepare('SELECT * FROM users WHERE id = ?'),
     findByUsername: db.prepare('SELECT * FROM users WHERE id = ? AND username = ?'),
-    insertAdmin: db.prepare('INSERT INTO users (id, username, password_hash) VALUES (?, ?, ?)'),
+    insertAdmin: db.prepare('INSERT INTO users (id, username, password_hash, passkey_user_id) VALUES (?, ?, ?, ?)'),
+    getPasskeyUserId: db.prepare('SELECT passkey_user_id FROM users WHERE id = ?'),
+    setPasskeyUserId: db.prepare(`
+      UPDATE users
+      SET passkey_user_id = ?, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ? AND (passkey_user_id IS NULL OR passkey_user_id = '')
+    `),
     updateAdminCredentials: db.prepare(`
       UPDATE users
       SET username = ?, password_hash = ?, updated_at = CURRENT_TIMESTAMP
@@ -39,7 +49,15 @@ function createUserStore(db, config) {
       return statements.getMe.get(config.userId);
     },
     insertAdmin(username, passwordHash) {
-      return statements.insertAdmin.run(config.userId, username, passwordHash);
+      const passkeyUserId = crypto.randomBytes(32).toString('base64url');
+      return statements.insertAdmin.run(config.userId, username, passwordHash, passkeyUserId);
+    },
+    ensurePasskeyUserId() {
+      const existing = statements.getPasskeyUserId.get(config.userId);
+      if (existing?.passkey_user_id) return existing.passkey_user_id;
+      const passkeyUserId = crypto.randomBytes(32).toString('base64url');
+      statements.setPasskeyUserId.run(passkeyUserId, config.userId);
+      return statements.getPasskeyUserId.get(config.userId)?.passkey_user_id || passkeyUserId;
     },
     updateAdminCredentials(username, passwordHash) {
       return statements.updateAdminCredentials.run(username, passwordHash, config.userId);
@@ -670,17 +688,125 @@ function createSearchEnginesStore(db, config) {
   };
 }
 
+function parsePasskeyTransports(value) {
+  try {
+    const parsed = JSON.parse(value || '[]');
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item) => PASSKEY_TRANSPORTS.has(item));
+  } catch {
+    return [];
+  }
+}
+
+function serializePasskey(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    aaguid: row.aaguid,
+    providerIcon: row.provider_icon || null,
+    registeredAt: Number(row.created_at),
+    lastUsedAt: row.last_used_at == null ? null : Number(row.last_used_at),
+    credentialDeviceType: row.credential_device_type,
+    credentialBackedUp: Boolean(row.credential_backed_up),
+    transports: parsePasskeyTransports(row.transports)
+  };
+}
+
+function createPasskeyStore(db, config) {
+  const statements = {
+    list: db.prepare(`
+      SELECT *
+      FROM passkeys
+      WHERE user_id = ?
+      ORDER BY created_at ASC, id ASC
+    `),
+    count: db.prepare('SELECT COUNT(*) AS count FROM passkeys WHERE user_id = ?'),
+    findById: db.prepare('SELECT * FROM passkeys WHERE user_id = ? AND id = ?'),
+    insert: db.prepare(`
+      INSERT INTO passkeys (
+        id, user_id, public_key, counter, credential_device_type, credential_backed_up,
+        transports, aaguid, name, provider_icon, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `),
+    recordUse: db.prepare(`
+      UPDATE passkeys
+      SET counter = ?,
+          credential_device_type = ?,
+          credential_backed_up = ?,
+          last_used_at = ?
+      WHERE user_id = ? AND id = ?
+    `),
+    rename: db.prepare('UPDATE passkeys SET name = ? WHERE user_id = ? AND id = ?'),
+    delete: db.prepare('DELETE FROM passkeys WHERE user_id = ? AND id = ?')
+  };
+
+  return {
+    list() {
+      return statements.list.all(config.userId).map(serializePasskey);
+    },
+    count() {
+      return Number(statements.count.get(config.userId)?.count) || 0;
+    },
+    findById(id) {
+      const row = statements.findById.get(config.userId, id);
+      if (!row) return null;
+      return {
+        ...row,
+        counter: Number(row.counter) || 0,
+        transports: parsePasskeyTransports(row.transports)
+      };
+    },
+    insert(credential) {
+      statements.insert.run(
+        credential.id,
+        config.userId,
+        credential.publicKey,
+        credential.counter || 0,
+        credential.credentialDeviceType,
+        credential.credentialBackedUp ? 1 : 0,
+        JSON.stringify(parsePasskeyTransports(JSON.stringify(credential.transports || []))),
+        credential.aaguid,
+        credential.name,
+        credential.providerIcon || null,
+        credential.createdAt
+      );
+    },
+    recordUse(id, patch) {
+      statements.recordUse.run(
+        patch.counter || 0,
+        patch.credentialDeviceType,
+        patch.credentialBackedUp ? 1 : 0,
+        Date.now(),
+        config.userId,
+        id
+      );
+    },
+    rename(id, name) {
+      const result = statements.rename.run(name, config.userId, id);
+      if (Number(result.changes) === 0) return null;
+      const row = statements.findById.get(config.userId, id);
+      return row ? serializePasskey(row) : null;
+    },
+    delete(id) {
+      const result = statements.delete.run(config.userId, id);
+      return Number(result.changes) > 0;
+    }
+  };
+}
+
 function createStores(db, config) {
   return {
     users: createUserStore(db, config),
     settings: createSettingsStore(db, config),
     links: createLinksStore(db, config),
-    searchEngines: createSearchEnginesStore(db, config)
+    searchEngines: createSearchEnginesStore(db, config),
+    passkeys: createPasskeyStore(db, config)
   };
 }
 
 module.exports = {
   createLinksStore,
+  createPasskeyStore,
   createSearchEnginesStore,
   createSettingsStore,
   createStores,

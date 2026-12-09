@@ -3,6 +3,7 @@ const express = require('express');
 
 const { ensureUserDefaults } = require('../db/seed');
 const { sendLoginLockedResponse } = require('../services/loginLimiter');
+const { resolveWebAuthnContext } = require('../services/webauthn');
 
 // Dummy hash to prevent timing side-channel user enumeration.
 // Always compared when user does not exist, so bcrypt runs in all cases.
@@ -42,7 +43,7 @@ function stampAuthenticatedSession(req, deps, sessionVersion = deps.stores.users
   req.session.sessionVersion = sessionVersion;
 }
 
-function revokeOtherSessions(req, res, deps, username) {
+function revokeOtherSessions(req, res, deps, username, extra = {}) {
   const { iconEventHub, sessionStore } = deps;
   const finishRotation = () => {
     const previousSessionId = req.sessionID;
@@ -54,7 +55,7 @@ function revokeOtherSessions(req, res, deps, username) {
 
       stampAuthenticatedSession(req, deps);
       iconEventHub?.disconnectSession?.(previousSessionId);
-      res.json({ user: { username } });
+      res.json({ user: { username }, ...extra });
     });
   };
 
@@ -74,7 +75,16 @@ function revokeOtherSessions(req, res, deps, username) {
   });
 }
 
-function establishSession(req, res, deps, user, statusCode = 200, sessionVersion) {
+function passkeyProfile(req, deps) {
+  const context = resolveWebAuthnContext(req, deps.config);
+  if (context.error) return {};
+  return {
+    rpId: context.rpId,
+    userId: deps.stores.users.ensurePasskeyUserId()
+  };
+}
+
+function establishSession(req, res, deps, user, statusCode = 200, sessionVersion, options = {}) {
   const verifiedVersion = Number.isInteger(sessionVersion)
     ? sessionVersion
     : deps.stores.users.getSessionVersion();
@@ -91,6 +101,7 @@ function establishSession(req, res, deps, user, statusCode = 200, sessionVersion
     }
 
     stampAuthenticatedSession(req, deps, verifiedVersion);
+    if (options.passwordLogin) req.session.passwordLoginAt = Date.now();
     res.status(statusCode).json({ user: { username: user.username } });
   });
 }
@@ -133,7 +144,7 @@ function createAuthRouter(deps) {
       throw error;
     }
 
-    establishSession(req, res, deps, { username: usernameResult.value }, 201);
+    establishSession(req, res, deps, { username: usernameResult.value }, 201, undefined, { passwordLogin: true });
   });
 
   router.post('/login', (req, res) => {
@@ -172,7 +183,7 @@ function createAuthRouter(deps) {
 
     const verifiedVersion = stores.users.getSessionVersion();
     limiter.clear(attemptKey);
-    establishSession(req, res, deps, user, 200, verifiedVersion);
+    establishSession(req, res, deps, user, 200, verifiedVersion, { passwordLogin: true });
   });
 
   router.put('/account', auth.requireAuth, (req, res) => {
@@ -227,12 +238,15 @@ function createAuthRouter(deps) {
         bcrypt.hashSync(nextPasswordResult.value, config.bcryptRounds)
       );
       stores.users.bumpSessionVersion();
-      revokeOtherSessions(req, res, deps, usernameResult.value);
+      revokeOtherSessions(req, res, deps, usernameResult.value, passkeyProfile(req, deps));
       return;
     }
 
     stores.users.updateAdminUsername(usernameResult.value);
-    res.json({ user: { username: usernameResult.value } });
+    res.json({
+      user: { username: usernameResult.value },
+      ...passkeyProfile(req, deps)
+    });
   });
 
   router.post('/logout', auth.requireAuth, (req, res) => {
@@ -265,5 +279,6 @@ function createAuthRouter(deps) {
 }
 
 module.exports = {
-  createAuthRouter
+  createAuthRouter,
+  establishSession
 };

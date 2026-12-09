@@ -257,6 +257,39 @@ body.logged-out .auth-screen {
     transform: none;
 }
 
+.auth-divider {
+    margin: 16px 0 0;
+    color: #86868b;
+    font-size: 13px;
+    text-align: center;
+}
+
+.auth-screen .auth-passkey {
+    width: 100%;
+    height: 50px;
+    margin-top: 12px;
+    background: transparent;
+    color: #1d1d1f;
+    border: 1px solid #d2d2d7;
+    border-radius: 12px;
+    font-size: 17px;
+    font-weight: 500;
+    letter-spacing: -0.015em;
+}
+
+.auth-screen .auth-passkey:hover {
+    background: rgba(0, 0, 0, 0.04);
+}
+
+.auth-screen .auth-passkey:focus-visible {
+    outline: 2px solid #1d1d1f;
+    outline-offset: 3px;
+}
+
+.auth-screen .auth-passkey:disabled {
+    opacity: 0.35;
+}
+
 @media (prefers-color-scheme: dark) {
     body.logged-out,
     .auth-screen {
@@ -314,6 +347,23 @@ body.logged-out .auth-screen {
     .auth-screen .auth-submit {
         background: #f5f5f7;
         color: #000;
+    }
+
+    .auth-divider {
+        color: #86868b;
+    }
+
+    .auth-screen .auth-passkey {
+        color: #f5f5f7;
+        border-color: #3a3a3c;
+    }
+
+    .auth-screen .auth-passkey:hover {
+        background: rgba(255, 255, 255, 0.06);
+    }
+
+    .auth-screen .auth-passkey:focus-visible {
+        outline-color: #f5f5f7;
     }
 
     .auth-screen .auth-submit:hover {
@@ -1087,6 +1137,93 @@ dialog.modal.modal-sm {
 }
 
 .account-control-actions {
+    margin-bottom: 0;
+}
+
+.passkey-list {
+    list-style: none;
+    margin: 0 0 16px;
+    padding: 0;
+}
+
+.passkey-row {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr);
+    gap: 10px 12px;
+    align-items: center;
+    padding: 12px 0;
+    border-top: 1px solid var(--glass-border);
+}
+
+.passkey-icon {
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text-secondary);
+}
+
+.passkey-icon svg,
+.passkey-icon img {
+    width: 20px;
+    height: 20px;
+    object-fit: contain;
+}
+
+.passkey-copy {
+    min-width: 0;
+}
+
+.passkey-name {
+    display: block;
+    color: var(--text-primary);
+    font-size: 14px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.passkey-meta {
+    display: block;
+    margin-top: 4px;
+    color: var(--text-tertiary);
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.passkey-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.passkey-actions .btn,
+.passkey-rename .btn {
+    padding: 6px 10px;
+    font-size: 12px;
+}
+
+.passkey-rename {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.passkey-rename input {
+    flex: 1 1 140px;
+    min-width: 0;
+    padding: 8px 10px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-md);
+    color: var(--text-primary);
+    font-size: 14px;
+}
+
+#passkey-section .form-actions {
     margin-bottom: 0;
 }
 

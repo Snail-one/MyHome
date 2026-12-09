@@ -1,5 +1,16 @@
 import { LINK_SIZE_OPTIONS } from './state.js';
 import { page, showNotice } from './main.js';
+import {
+    PasskeyError,
+    abortConditionalPasskey,
+    canRegisterPasskey,
+    deletePasskey,
+    listPasskeys,
+    registerPasskey,
+    renamePasskey,
+    signalCurrentUserDetails,
+    syncAcceptedCredentials
+} from './passkeys.js';
 
 let draggedCard = null;
 let draggedLinkType = 'website';
@@ -700,6 +711,7 @@ async function submitAccountForm(event) {
     }
 
     if (submitBtn) submitBtn.disabled = true;
+    const previousUsername = page.appState.user?.username || '';
     try {
         const data = await page.apiRequest('/api/account', {
             method: 'PUT',
@@ -710,7 +722,16 @@ async function submitAccountForm(event) {
         const usernameInput = document.getElementById('account-username');
         if (usernameInput) usernameInput.value = page.appState.user?.username || username;
         const currentUsername = document.getElementById('account-current-username');
-        if (currentUsername) currentUsername.textContent = page.appState.user?.username || username || '-';
+        const nextUsername = page.appState.user?.username || username;
+        if (currentUsername) currentUsername.textContent = nextUsername || '-';
+        if (nextUsername && nextUsername !== previousUsername) {
+            await signalCurrentUserDetails({
+                rpId: data.rpId,
+                userId: data.userId,
+                name: nextUsername,
+                displayName: nextUsername
+            });
+        }
         setAccountFormMessage('账号已保存', 'success');
     } catch (error) {
         setAccountFormMessage(error.message, 'error');
@@ -719,9 +740,231 @@ async function submitAccountForm(event) {
     }
 }
 
+function setPasskeyMessage(message, type = '') {
+    const messageEl = document.getElementById('passkey-message');
+    if (!messageEl) return;
+    messageEl.textContent = message || '';
+    messageEl.classList.toggle('is-error', type === 'error');
+    messageEl.classList.toggle('is-success', type === 'success');
+}
+
+function formatPasskeyTime(value) {
+    const epoch = Number(value);
+    if (!Number.isFinite(epoch) || epoch <= 0) return '';
+    return new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' }).format(epoch);
+}
+
+function passkeyGlyph() {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.8');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+    path.setAttribute('d', 'M8 11V7a4 4 0 1 1 8 0v4M7 11h10v9H7z');
+    svg.append(path);
+    return svg;
+}
+
+function renderPasskeyIcon(credential) {
+    const icon = document.createElement('span');
+    icon.className = 'passkey-icon';
+    if (typeof credential.providerIcon === 'string' && credential.providerIcon.startsWith('data:image/')) {
+        const image = document.createElement('img');
+        image.src = credential.providerIcon;
+        image.alt = '';
+        icon.append(image);
+    } else {
+        icon.append(passkeyGlyph());
+    }
+    return icon;
+}
+
+function renderPasskeyRow(credential) {
+    const item = document.createElement('li');
+    item.className = 'passkey-row';
+    item.dataset.credentialId = credential.id;
+
+    const copy = document.createElement('div');
+    copy.className = 'passkey-copy';
+    const name = document.createElement('strong');
+    name.className = 'passkey-name';
+    name.textContent = credential.name || '通行密钥';
+    const meta = document.createElement('span');
+    meta.className = 'passkey-meta';
+    const registered = formatPasskeyTime(credential.registeredAt);
+    const lastUsed = formatPasskeyTime(credential.lastUsedAt);
+    const parts = [];
+    if (registered) parts.push(`注册于 ${registered}`);
+    if (lastUsed) parts.push(`最近使用 ${lastUsed}`);
+    if (credential.credentialBackedUp) parts.push('已备份');
+    meta.textContent = parts.join(' · ');
+    copy.append(name, meta);
+
+    const actions = document.createElement('div');
+    actions.className = 'passkey-actions';
+    const renameButton = document.createElement('button');
+    renameButton.type = 'button';
+    renameButton.className = 'btn btn-secondary';
+    renameButton.dataset.action = 'rename';
+    renameButton.textContent = '重命名';
+    const deleteButton = document.createElement('button');
+    deleteButton.type = 'button';
+    deleteButton.className = 'btn btn-danger';
+    deleteButton.dataset.action = 'delete';
+    deleteButton.textContent = '删除';
+    actions.append(renameButton, deleteButton);
+
+    item.append(renderPasskeyIcon(credential), copy, actions);
+    return item;
+}
+
+function renderPasskeys(credentials) {
+    const list = document.getElementById('passkey-list');
+    const empty = document.getElementById('passkey-empty');
+    if (!list) return;
+    list.replaceChildren(...(credentials || []).map(renderPasskeyRow));
+    if (empty) empty.hidden = Boolean(credentials?.length);
+}
+
+async function refreshPasskeys() {
+    abortConditionalPasskey();
+    const createButton = document.getElementById('passkey-create');
+    const hint = document.getElementById('passkey-hint');
+    try {
+        const supported = await canRegisterPasskey();
+        if (createButton) createButton.hidden = !supported;
+        if (hint && !supported) {
+            hint.textContent = '当前浏览器不能创建通行密钥，仍可使用密码登录。';
+        }
+        const data = await listPasskeys();
+        renderPasskeys(data.credentials || []);
+        await syncAcceptedCredentials(data.rpId, data.userId, data.credentials || []);
+    } catch (error) {
+        setPasskeyMessage(error.message || '无法读取通行密钥', 'error');
+    }
+}
+
+function openPasskeyRename(row) {
+    if (row.querySelector('.passkey-rename')) return;
+    const credentialId = row.dataset.credentialId;
+    const currentName = row.querySelector('.passkey-name')?.textContent || '';
+    const form = document.createElement('form');
+    form.className = 'passkey-rename';
+    const label = document.createElement('label');
+    label.className = 'visually-hidden';
+    label.htmlFor = `passkey-name-${credentialId}`;
+    label.textContent = '通行密钥名称';
+    const input = document.createElement('input');
+    input.id = `passkey-name-${credentialId}`;
+    input.type = 'text';
+    input.name = 'name';
+    input.value = currentName;
+    input.maxLength = 80;
+    input.required = true;
+    input.autocomplete = 'off';
+    const saveButton = document.createElement('button');
+    saveButton.type = 'submit';
+    saveButton.className = 'btn btn-primary';
+    saveButton.textContent = '保存';
+    const cancelButton = document.createElement('button');
+    cancelButton.type = 'button';
+    cancelButton.className = 'btn btn-secondary';
+    cancelButton.dataset.action = 'cancel-rename';
+    cancelButton.textContent = '取消';
+    form.append(label, input, saveButton, cancelButton);
+    row.querySelector('.passkey-copy')?.append(form);
+    input.focus();
+    input.select();
+}
+
+async function refreshPasskeysAfterChange() {
+    const data = await listPasskeys();
+    renderPasskeys(data.credentials || []);
+    await syncAcceptedCredentials(data.rpId, data.userId, data.credentials || []);
+}
+
+function bindPasskeyManager() {
+    const createButton = document.getElementById('passkey-create');
+    const list = document.getElementById('passkey-list');
+    createButton?.addEventListener('click', async () => {
+        setPasskeyMessage('');
+        createButton.disabled = true;
+        try {
+            await registerPasskey();
+            await refreshPasskeysAfterChange();
+            setPasskeyMessage('通行密钥已创建', 'success');
+        } catch (error) {
+            if (!(error instanceof PasskeyError) || error.code !== 'cancel') {
+                setPasskeyMessage(error.message || '创建通行密钥失败', 'error');
+            }
+        } finally {
+            createButton.disabled = false;
+        }
+    });
+
+    list?.addEventListener('click', async (event) => {
+        const action = event.target.closest('[data-action]')?.dataset.action;
+        const row = event.target.closest('.passkey-row');
+        if (!action || !row) return;
+        if (action === 'rename') {
+            openPasskeyRename(row);
+            return;
+        }
+        if (action === 'cancel-rename') {
+            row.querySelector('.passkey-rename')?.remove();
+            return;
+        }
+        if (action !== 'delete') return;
+        const deleteButton = event.target.closest('[data-action="delete"]');
+        if (deleteButton.dataset.confirm !== '1') {
+            list.querySelectorAll('[data-action="delete"]').forEach((button) => {
+                button.dataset.confirm = '';
+                button.textContent = '删除';
+            });
+            deleteButton.dataset.confirm = '1';
+            deleteButton.textContent = '确认删除';
+            return;
+        }
+        deleteButton.disabled = true;
+        setPasskeyMessage('');
+        try {
+            await deletePasskey(row.dataset.credentialId);
+            await refreshPasskeysAfterChange();
+            setPasskeyMessage('通行密钥已删除', 'success');
+        } catch (error) {
+            setPasskeyMessage(error.message || '删除失败', 'error');
+            deleteButton.disabled = false;
+            deleteButton.dataset.confirm = '';
+            deleteButton.textContent = '删除';
+        }
+    });
+
+    list?.addEventListener('submit', async (event) => {
+        const form = event.target.closest('.passkey-rename');
+        const row = event.target.closest('.passkey-row');
+        if (!form || !row) return;
+        event.preventDefault();
+        const name = form.querySelector('input')?.value.trim() || '';
+        setPasskeyMessage('');
+        try {
+            await renamePasskey(row.dataset.credentialId, name);
+            await refreshPasskeysAfterChange();
+            setPasskeyMessage('名称已保存', 'success');
+        } catch (error) {
+            setPasskeyMessage(error.message || '重命名失败', 'error');
+        }
+    });
+}
+
 function openAccountModal() {
     resetAccountForm();
+    setPasskeyMessage('');
     openModal('account-modal');
+    refreshPasskeys();
 }
 
 function activateSettingsPanel(panelId, shouldFocus = false) {
@@ -1256,6 +1499,7 @@ function bindMenuManagement() {
     cancelBtn.addEventListener('click', closeLinkModal);
     if (searchEngineCancelBtn) searchEngineCancelBtn.addEventListener('click', resetSearchEngineForm);
     if (accountForm) accountForm.addEventListener('submit', submitAccountForm);
+    bindPasskeyManager();
     bindLinkDragContainer(emailLinksContainer, 'email');
     bindLinkDragContainer(projectLinksContainer, 'project');
     bindLinkDragContainer(navLinksContainer, 'website');
