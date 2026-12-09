@@ -8,5 +8,5 @@ npm-debug.log
 .env.*
 !.env.example
 .DS_Store
-data
+/data
 uploads
