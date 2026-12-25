@@ -1003,6 +1003,7 @@ dialog.modal.modal-sm {
 
 .form-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 12px;
     margin-bottom: 24px;
 }

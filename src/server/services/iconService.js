@@ -503,6 +503,30 @@ function createIconService(config, deps = {}) {
     return startTrackedResolve('links', link, () => fetchAndStoreLinkIcon(link));
   }
 
+  async function refreshLinkIcon(link) {
+    if (!link) return null;
+    if (link.linkType === 'email' || link.iconMode === 'none') {
+      return getEntityIconStatus('links', link);
+    }
+
+    const bumped = typeof stores?.links?.bumpIconVersion === 'function'
+      ? stores.links.bumpIconVersion(link.id)
+      : null;
+    if (bumped?.notFound) return null;
+
+    const refreshedLink = bumped?.value || {
+      ...link,
+      iconVersion: Number(link.iconVersion || 1) + 1,
+      iconStatus: 'empty',
+      iconFileName: null
+    };
+
+    // Drop cached resolutions (including earlier misses) so this link is fetched again.
+    iconResolutionCache.clear();
+    await deleteEntityIcon('links', link.id);
+    return resolveLinkIcon(refreshedLink);
+  }
+
   async function ensureLinkIcon(link, options = {}) {
     const immediate = await getImmediateLinkIconStatus(link, options);
     if (immediate?.notFound) return immediate;
@@ -664,6 +688,7 @@ function createIconService(config, deps = {}) {
     prefetchLinksResponse,
     prefetchSearchEngineIcon,
     prefetchSearchEngines,
+    refreshLinkIcon,
     resolveLinkIcon,
     resolveSearchEngineIcon
   };

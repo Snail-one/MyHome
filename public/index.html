@@ -150,8 +150,10 @@
                         <input type="url" id="link-url" name="url" placeholder="https://example.com" required>
                     </div>
                     <p class="form-hint" id="link-form-hint">默认由服务器获取网页图标。</p>
+                    <p class="form-message" id="link-icon-message" role="status" aria-live="polite" hidden></p>
                     <div class="form-actions">
                         <button type="submit" class="btn btn-primary" id="link-form-submit">添加链接</button>
+                        <button type="button" class="btn btn-secondary" id="link-icon-refresh-btn" hidden>更新图标</button>
                         <button type="button" class="btn btn-secondary" id="link-form-cancel">取消</button>
                     </div>
                 </form>

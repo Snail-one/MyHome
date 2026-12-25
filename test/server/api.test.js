@@ -1009,6 +1009,66 @@ test('server icon resolve allows private targets for configured links', async (t
   assert.equal(blockedJson.status, 404);
 });
 
+test('single link icon refresh bumps version and re-resolves only that link', async (t) => {
+  const app = await startApp();
+  t.after(app.close);
+  await app.login();
+
+  let result = await app.requestJson('/api/links', {
+    method: 'POST',
+    body: {
+      title: 'Local App',
+      url: app.baseUrl,
+      iconMode: 'server'
+    }
+  });
+  assert.equal(result.response.status, 201);
+  let otherResult = await app.requestJson('/api/links', {
+    method: 'POST',
+    body: {
+      title: 'Other App',
+      url: 'https://other-app.example.com',
+      iconMode: 'server'
+    }
+  });
+  assert.equal(otherResult.response.status, 201);
+  const link = result.data.links.find((item) => item.title === 'Local App');
+  const otherLink = otherResult.data.links.find((item) => item.title === 'Other App');
+  assert.ok(link);
+  assert.ok(otherLink);
+
+  result = await app.requestJson(`/api/icons/links/${link.id}/resolve`, { method: 'POST' });
+  assert.ok([200, 202].includes(result.response.status));
+  let status = result.data;
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    if (status?.status === 'ready' || status?.status === 'miss') break;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    result = await app.requestJson(`/api/icons/links/${link.id}/status`);
+    status = result.data;
+  }
+  assert.equal(status.status, 'ready');
+
+  result = await app.requestJson(`/api/icons/links/${link.id}/refresh`, { method: 'POST' });
+  assert.equal(result.response.status, 200);
+  const refreshed = result.data.links.find((item) => item.id === link.id);
+  const untouched = result.data.links.find((item) => item.id === otherLink.id);
+  assert.ok(refreshed);
+  assert.equal(refreshed.iconVersion, link.iconVersion + 1);
+  assert.equal(refreshed.iconStatus, 'ready');
+  assert.match(refreshed.iconFileUrl || '', new RegExp(`v=${link.iconVersion + 1}(?:&|$)`));
+  assert.equal(untouched.iconVersion, otherLink.iconVersion);
+
+  const oldFile = await app.request(`/api/icons/links/${link.id}/file?v=${link.iconVersion}`);
+  assert.equal(oldFile.status, 404);
+  const newFile = await app.request(`/api/icons/links/${link.id}/file?v=${refreshed.iconVersion}`);
+  assert.equal(newFile.status, 200);
+  assert.match(newFile.headers.get('content-type') || '', /image\/svg\+xml/);
+
+  const emailLink = result.data.emailLinks[0];
+  result = await app.requestJson(`/api/icons/links/${emailLink.id}/refresh`, { method: 'POST' });
+  assert.equal(result.response.status, 400);
+});
+
 test('icon resolve returns 202 while a background fetch is running', async (t) => {
   let releaseFetch;
   const fetchGate = new Promise((resolve) => {

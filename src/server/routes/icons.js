@@ -234,6 +234,35 @@ function createIconsRouter(deps) {
     }
   });
 
+  router.post('/icons/links/:id/refresh', auth.requireAuth, async (req, res) => {
+    const link = getLink(req, res);
+    if (!link) return;
+    if (link.linkType === 'email' || link.iconMode === 'none') {
+      res.status(400).json({ error: '该链接没有可更新的图标' });
+      return;
+    }
+
+    try {
+      const status = await iconService.refreshLinkIcon(link);
+      if (!status) {
+        res.status(404).json({ error: '链接不存在' });
+        return;
+      }
+      const payload = stores.links.getResponse();
+      const decorated = typeof iconService.decorateLinksResponse === 'function'
+        ? await iconService.decorateLinksResponse(payload)
+        : payload;
+      res.json({
+        ...decorated,
+        iconStatus: status.status || '',
+        iconFileUrl: status.fileUrl || ''
+      });
+    } catch (error) {
+      console.warn('Failed to refresh link icon:', error.message);
+      res.status(500).json({ error: '更新图标失败' });
+    }
+  });
+
   router.get('/icons/search-engines/:id/file', auth.requireAuth, async (req, res) => {
     const engine = getSearchEngine(req, res);
     if (!engine) return;

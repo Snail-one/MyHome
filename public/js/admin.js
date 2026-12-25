@@ -998,6 +998,55 @@ function openManageModal() {
     renderSearchEngineList();
 }
 
+function setLinkIconMessage(message, type = '') {
+    const messageEl = document.getElementById('link-icon-message');
+    if (!messageEl) return;
+    messageEl.textContent = message || '';
+    messageEl.classList.toggle('is-error', type === 'error');
+    messageEl.classList.toggle('is-success', type === 'success');
+    messageEl.hidden = !message;
+}
+
+function resetLinkIconRefreshButton(canRefresh, linkId = '') {
+    const button = document.getElementById('link-icon-refresh-btn');
+    if (!button) return;
+    button.hidden = !canRefresh;
+    button.disabled = false;
+    button.textContent = '更新图标';
+    button.dataset.linkId = canRefresh ? String(linkId) : '';
+}
+
+async function refreshEditingLinkIcon() {
+    const button = document.getElementById('link-icon-refresh-btn');
+    if (!button) return;
+    const linkId = button.dataset.linkId || '';
+    if (!linkId) return;
+
+    button.disabled = true;
+    button.textContent = '更新中...';
+    setLinkIconMessage('正在更新图标...', '');
+
+    try {
+        const data = await page.apiRequest(`/api/icons/links/${linkId}/refresh`, { method: 'POST' });
+        page.applyLinksResponse(data);
+        const updated = [...(data.links || []), ...(data.projectLinks || [])]
+            .find(item => String(item.id) === String(linkId));
+        const status = updated?.iconStatus || data.iconStatus;
+        if (status === 'ready') {
+            setLinkIconMessage('图标已更新', 'success');
+        } else if (status === 'miss') {
+            setLinkIconMessage('未找到可用图标', 'error');
+        } else {
+            setLinkIconMessage('图标更新已提交', '');
+        }
+    } catch (error) {
+        setLinkIconMessage(error.message || '更新图标失败', 'error');
+    } finally {
+        button.disabled = false;
+        button.textContent = '更新图标';
+    }
+}
+
 function openLinkModal(editIndex, linkType = 'website') {
     const form = document.getElementById('link-form');
     const modalTitle = document.getElementById('link-modal-title');
@@ -1009,6 +1058,11 @@ function openLinkModal(editIndex, linkType = 'website') {
     const editingLink = typeof editIndex === 'number' && links[editIndex] ? links[editIndex] : null;
     form.reset();
     form.dataset.linkType = linkType;
+    setLinkIconMessage('');
+    resetLinkIconRefreshButton(
+        Boolean(editingLink && linkType !== 'email' && editingLink.iconMode !== 'none'),
+        editingLink?.id || ''
+    );
 
     if (linkType === 'email') {
         urlInput.type = 'url';
@@ -1469,6 +1523,7 @@ function bindMenuManagement() {
     const layoutSettingsSection = document.querySelector('.layout-settings-section');
     const settingsTabs = document.querySelector('.settings-tabs');
     const iconRefreshBtn = document.getElementById('icon-refresh-btn');
+    const linkIconRefreshBtn = document.getElementById('link-icon-refresh-btn');
     const cancelBtn = document.getElementById('link-form-cancel');
     const searchEngineCancelBtn = document.getElementById('search-engine-form-cancel');
 
@@ -1496,6 +1551,7 @@ function bindMenuManagement() {
     });
     if (editModeBtn) editModeBtn.addEventListener('click', toggleEditMode);
     if (iconRefreshBtn) iconRefreshBtn.addEventListener('click', refreshIconCache);
+    if (linkIconRefreshBtn) linkIconRefreshBtn.addEventListener('click', refreshEditingLinkIcon);
     cancelBtn.addEventListener('click', closeLinkModal);
     if (searchEngineCancelBtn) searchEngineCancelBtn.addEventListener('click', resetSearchEngineForm);
     if (accountForm) accountForm.addEventListener('submit', submitAccountForm);
@@ -1715,6 +1771,8 @@ function bindMenuManagement() {
             delete linkForm.dataset.editIndex;
             delete linkForm.dataset.linkType;
         }
+        setLinkIconMessage('');
+        resetLinkIconRefreshButton(false);
     });
 
 }
