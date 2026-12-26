@@ -24,7 +24,6 @@ let dragTargetType = null;
 let dragListSnapshots = null;
 let selectedBackgroundFile = null;
 let previewObjectUrl = null;
-let iconCacheRefreshRunning = false;
 let layoutResizeTimer = null;
 let linkMovePending = false;
 let searchEngineMovePending = false;
@@ -1480,7 +1479,6 @@ async function refreshIconCache() {
     }
 
     try {
-        iconCacheRefreshRunning = true;
         const data = await page.apiRequest('/api/icons/refresh', { method: 'POST' });
         page.applyLinksResponse(data);
         page.applySearchEnginesResponse(data.engines || []);
@@ -1497,7 +1495,6 @@ async function refreshIconCache() {
     } catch (error) {
         showNotice(error.message);
     } finally {
-        iconCacheRefreshRunning = false;
         if (refreshBtn) {
             refreshBtn.disabled = false;
             if (refreshBtnLabel) {
@@ -1519,7 +1516,6 @@ function bindMenuManagement() {
     const navLinksContainer = document.getElementById('nav-links-container');
     const searchEngineForm = document.getElementById('search-engine-form');
     const searchEngineList = document.getElementById('search-engine-list');
-    const layoutButtons = document.getElementById('layout-buttons');
     const layoutSettingsSection = document.querySelector('.layout-settings-section');
     const settingsTabs = document.querySelector('.settings-tabs');
     const iconRefreshBtn = document.getElementById('icon-refresh-btn');

@@ -755,11 +755,6 @@ function uniqueIconCandidateDetails(candidates, maxCandidates = 40) {
     .slice(0, maxCandidates);
 }
 
-function uniqueIconCandidates(candidates, maxCandidates = 40) {
-  return uniqueIconCandidateDetails(candidates, maxCandidates)
-    .map((candidate) => candidate.url);
-}
-
 async function discoverIconCandidateDetails(config, parsedUrl, deps = {}) {
   const scopedDeps = withPrivateNetworkHosts(deps, parsedUrl.href);
   const documentHints = await discoverDocumentIconHints(config, parsedUrl, scopedDeps);
@@ -844,6 +839,5 @@ module.exports = {
   normalizeIconTargetUrl,
   readResponseBuffer,
   resolveIconForUrl,
-  toHttpUrl,
-  uniqueIconCandidates
+  toHttpUrl
 };

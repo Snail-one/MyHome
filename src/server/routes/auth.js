@@ -107,7 +107,7 @@ function establishSession(req, res, deps, user, statusCode = 200, sessionVersion
 }
 
 function createAuthRouter(deps) {
-  const { accountLimiter, auth, config, iconEventHub, limiter, sessionStore, stores } = deps;
+  const { accountLimiter, auth, config, iconEventHub, limiter, stores } = deps;
   const router = express.Router();
 
   router.get('/setup', (req, res) => {

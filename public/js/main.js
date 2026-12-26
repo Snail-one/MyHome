@@ -5,7 +5,6 @@ import {
 import {
     DEFAULT_SETTINGS,
     LINK_SIZE_CONFIG,
-    LINK_SIZE_OPTIONS,
     REQUIRED_EMAIL_LINK_KEYS,
     createAppState,
     defaultSearchEngines
@@ -785,9 +784,9 @@ function getEffectiveEmailUrl(link) {
     return getEffectiveUrl(link);
 }
 
-function getMailIconSvg(className = 'email-link-icon') {
+function getMailIconSvg() {
     return `
-        <svg class="${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <svg class="email-link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <rect x="3" y="5" width="18" height="14" rx="2"></rect>
             <path d="m3 7 9 6 9-6"></path>
         </svg>

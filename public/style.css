@@ -6,13 +6,9 @@
 }
 
 :root {
-    /* 主色调 */
-    --primary-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    --secondary-gradient: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
-/* 透明底 / 毛玻璃 */
+    /* 透明底 / 毛玻璃 */
     --glass-bg: rgba(255, 255, 255, 0.08);
     --glass-border: rgba(255, 255, 255, 0.15);
-    --glass-bg-light: rgba(255, 255, 255, 0.12);
     --glass-bg-card: rgba(255, 255, 255, 0.12);
     
     /* 文字颜色 */
@@ -35,7 +31,6 @@
     /* 过渡 */
     --transition-fast: 0.2s ease;
     --transition-normal: 0.3s ease;
-    --transition-slow: 0.5s ease;
     
 /* 自适应：随视口变化的间距与尺寸 */
     --container-padding-x: clamp(16px, 4vw, 24px);
@@ -442,13 +437,6 @@ body::before {
     bottom: 0;
 }
 
-.corner-left {
-    left: 0;
-    top: 0;
-    align-items: flex-start;
-    flex-direction: column;
-}
-
 .corner-email {
     right: 0;
     top: 0;
@@ -509,15 +497,10 @@ body::before {
     box-shadow: 0 4px 20px rgba(139, 92, 246, 0.25);
 }
 
-.email-link-icon,
-.email-link-favicon {
+.email-link-icon {
     width: 18px;
     height: 18px;
     flex-shrink: 0;
-    object-fit: contain;
-}
-
-.email-link-icon {
     color: #fff;
     stroke: #fff;
     opacity: 1;
@@ -2361,8 +2344,7 @@ body.link-dragging .email-link {
             inset 0 1px 0 rgba(255, 255, 255, 0.08);
     }
 
-    .corner-email .email-link-icon,
-    .corner-email .email-link-favicon {
+    .corner-email .email-link-icon {
         width: 19px;
         height: 19px;
     }

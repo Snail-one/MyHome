@@ -77,10 +77,6 @@ function createSecurityHeadersMiddleware() {
   };
 }
 
-function isUnsafeMethod(method) {
-  return method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS';
-}
-
 function getRequestOrigin(req) {
   return `${req.protocol}://${req.get('host')}`;
 }
@@ -330,7 +326,6 @@ module.exports = {
   createCsrfToken,
   createSecurityHeadersMiddleware,
   csrfProtection,
-  isUnsafeMethod,
   createForwardedHeaderSanitizer,
   mountPublicAssets,
   sendHashedAsset
